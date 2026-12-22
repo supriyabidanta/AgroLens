@@ -4,6 +4,7 @@ Example: python train_classifier.py --data PlantVillage --out leaf_classifier.pt
 """
 import argparse
 import random
+from pathlib import Path
 
 import torch
 from sklearn.metrics import classification_report
@@ -50,6 +51,12 @@ def main():
     random.seed(0)
     torch.manual_seed(0)
     device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    # Some copies of PlantVillage hold a second copy of the dataset inside the first one.
+    # ImageFolder would read that as one more class and put test images in the training set.
+    nested = [str(d) for d in Path(args.data).glob("*/*") if d.is_dir()]
+    if nested:
+        parser.error(f"class folders must only hold images, but found folders inside them: {nested[:3]}")
 
     train_data = datasets.ImageFolder(args.data, TRAIN_TRANSFORM)
     eval_data = datasets.ImageFolder(args.data, EVAL_TRANSFORM)

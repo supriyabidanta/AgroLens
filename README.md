@@ -19,6 +19,7 @@ This is a prototype and should not be used for farming decisions.
 ## Limitations
 
 - PlantVillage photos are single leaves on plain backgrounds. Accuracy on them says little about photos taken in a field.
+- PlantVillage has several photos of some leaves, and the split is by photo. The same leaf can be in the training and test sets, so the test accuracy will be too high.
 - PlantVillage has no locations, so the demo gives each image a random district. The link between a leaf and its water data is not real.
 - The handbook is a 1943 Montana bulletin. Some of its treatments, such as mercury fungicides, are no longer acceptable. It also covers only a few of the PlantVillage diseases. Replace it before any real use.
 - The water thresholds and fertilizer tips are simple rules that have not been checked by an agronomist.
