@@ -1,0 +1,12 @@
+torch
+torchvision
+scikit-learn
+pandas
+pillow
+fpdf
+pypdf
+ipywidgets
+langchain<1
+langchain-community<1
+langchain-google-genai
+google-generativeai

@@ -1,170 +1,51 @@
-# 🌿 AgroLens: AI-Powered Plant Health & Irrigation Risk Analyzer
+# AgroLens: leaf disease and irrigation water prototype
 
-> **Capstone Project – Generative AI with Google**  
-> Kaggle Notebook | Blogpost | GitHub Repo
+A capstone project for Google's Generative AI course on Kaggle. It takes a leaf photo and a district in Telangana, India, and writes a short PDF report.
 
----
+1. **Classify the leaf.** ResNet18, fine-tuned on PlantVillage.
+2. **Look up the water.** Average groundwater chemistry for the district from 2018 to 2020, with simple threshold flags.
+3. **Search a handbook.** TF-IDF finds the sections of a plant disease handbook that match the predicted disease.
+4. **Write the explanation.** Gemini gets the prediction, the water data and the handbook sections. A LangChain agent can also call the classifier and the handbook search as tools.
+5. **Save a PDF report.**
 
-## 🌾 Problem Statement: Agricultural Diagnostics at the Edge
+## Status
 
-Farmers and gardeners frequently face challenges in identifying plant diseases and understanding the environmental factors that exacerbate them. Many rely on visual cues and anecdotal knowledge, leading to incorrect treatment, overuse of fertilizers, or poor irrigation practices. Moreover, water quality, often overlooked, plays a silent but vital role in plant health.
+This is a prototype and should not be used for farming decisions.
 
-**AgroLens** addresses this dual challenge:  
-- 📸 **Detecting plant diseases** from leaf images  
-- 💧 **Analyzing irrigation water quality** to assess its role in plant stress  
-- 🧾 **Generating AI-driven treatment plans** and visual reports
+- **The first version did not really classify leaves.** `classify_leaf` returned the name of the image's folder and a random confidence value. It also sent the first ten handbook chunks to Gemini for every question. Both are now fixed in the code.
+- **The fixed version has not been run end to end.** It needs a trained classifier, the Kaggle datasets and a Gemini API key. There is no accuracy to report until `train_classifier.py` has been run.
+- **The sample report** (`plant_report_VIKARABAD_...pdf`) came from the first version. Its diagnosis is the known label, not a prediction.
 
-This solution empowers growers with personalized, data-backed, AI-generated insights — without needing deep technical knowledge.
+## Limitations
 
----
+- PlantVillage photos are single leaves on plain backgrounds. Accuracy on them says little about photos taken in a field.
+- PlantVillage has several photos of some leaves, and the split is by photo. The same leaf can be in the training and test sets, so the test accuracy will be too high.
+- PlantVillage has no locations, so the demo gives each image a random district. The link between a leaf and its water data is not real.
+- The handbook is a 1943 Montana bulletin. Some of its treatments, such as mercury fungicides, are no longer acceptable. It also covers only a few of the PlantVillage diseases. Replace it before any real use.
+- The water thresholds and fertilizer tips are simple rules that have not been checked by an agronomist.
 
-## 🚀 Project Overview
+## Run it
 
-AgroLens is an end-to-end assistant that takes:
-- A **leaf image** and **district selection**
-- Retrieves **plant disease diagnosis**
-- Analyzes **regional groundwater data**
-- Uses RAG + LangChain agents to explain risks
-- Outputs a beautifully formatted **PDF health report**
-
----
-
-## 🤖 GenAI Capabilities Used
-
-| Capability                  | How It's Used                                                                 |
-|----------------------------|-------------------------------------------------------------------------------|
-| ✅ **Image Understanding** | Classifies plant leaf diseases using ResNet/Vision Transformers               |
-| ✅ **RAG**                 | Uses LangChain + Gemini embeddings to retrieve disease info from handbook     |
-| ✅ **LangChain Agents**     | Integrates multiple tools: classifier, retriever, and risk analyzer           |
-
----
-
-## 🔍 Example Use Case
-
-A farmer from Bhupalpally uploads a tomato leaf image and selects their district. AgroLens:
-
-1. Detects *Early Blight*
-2. Finds water nitrate levels elevated at **42.5 mg/L**
-3. Uses Gemini to explain the interplay between water stress and disease vulnerability
-4. Suggests best-fit fertilizer blends and watering routines
-5. Generates a detailed **PDF health report** (with image, diagnosis, water flags, treatment, and tips)
-
----
-
-## 🧬 Core Architecture
-
-### 1. 🧠 Leaf Disease Classifier
-```python
-transform = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor()
-])
-
-model = models.resnet18(pretrained=True)
-model.fc = torch.nn.Linear(model.fc.in_features, len(class_names))
-model.eval()
-
-def classify_leaf(image_path):
-    img = Image.open(image_path).convert("RGB")
-    input_tensor = transform(img).unsqueeze(0)
-    with torch.no_grad():
-        outputs = model(input_tensor)
-    predicted = class_names[torch.argmax(outputs)]
-    return predicted
+```bash
+pip install -r requirements.txt
+python train_classifier.py --data path/to/PlantVillage --out leaf_classifier.pt
 ```
 
----
+The script splits the images 70/15/15 into training, validation and test sets, and prints the test results per class.
 
-### 2. 📄 RAG using LangChain + Gemini Embeddings
-```python
-loader = PyPDFLoader("disease_info.pdf")
-chunks = CharacterTextSplitter(chunk_size=500).split_documents(loader.load())
+Then, on Kaggle:
 
-embedding = GoogleGenerativeAIEmbeddings(model="models/embedding-001")
-vectorstore = FAISS.from_documents(chunks, embedding)
+1. Upload `leaf_classifier.pt` as a dataset named `leaf-classifier`.
+2. Add the PlantVillage and groundwater datasets below, and the handbook PDF as `disease-info`.
+3. Save your Gemini key as a Kaggle secret named `Gemini-API`.
+4. Run `leaf-disease-assistant.ipynb`. If `gemini-1.5-pro` is no longer available, change the model name in the two cells that use it.
 
-def retrieve_info(query):
-    docs = vectorstore.similarity_search(query)
-    return "\n\n".join([doc.page_content for doc in docs])
-```
+## Data
 
----
+- [PlantVillage](https://www.kaggle.com/datasets/arjuntejaswi/plant-village)
+- [Telangana post-monsoon groundwater quality](https://www.kaggle.com/datasets/sivapriyagarladinne/telangana-post-monsoon-ground-water-quality-data)
+- Morris and Afanasiev, *Handbook of Plant Diseases and Their Control for Montana*, Montana Extension Service Bulletin 216, 1943
 
-### 3. 💧 Water Risk Analysis
-```python
-def get_water_risk_flags(row):
-    def level(val, low, med):
-        return "Safe" if val <= low else "Moderate" if val <= med else "High"
+## Author
 
-    return f"""
-    - Nitrate: {level(row['NO3'], 30, 45)} ({row['NO3']} mg/L)
-    - TDS: {level(row['TDS'], 500, 1000)} ({row['TDS']} mg/L)
-    - Fluoride: {'Elevated' if row['F'] > 0.5 else 'Safe'} ({row['F']} mg/L)
-    """
-```
-
----
-
-### 4. 🧰 LangChain Agent
-```python
-tools = [
-    Tool(name="LeafClassifier", func=classify_leaf, description="Classifies a plant leaf image"),
-    Tool(name="DiseaseRetriever", func=retrieve_info, description="Retrieves info about a plant disease"),
-    Tool(name="WaterAnalyzer", func=lambda x: get_water_risk_flags(current_row), description="Flags water risks")
-]
-
-agent = initialize_agent(tools, llm=ChatGoogleGenerativeAI(model="gemini-pro"))
-agent.run("Analyze this leaf image and provide water-based recommendations.")
-```
-
----
-
-### 5. 📄 PDF Report Generator
-- Embeds image, water table, risk highlights
-- Uses clean formatting and date-based naming
-- Auto-generated titles like `plant_report_Bhupalpally_Tomato_EarlyBlight_2025-04-21.pdf`
-
----
-
-## ⚙️ Challenges & Solutions
-
-| Challenge                                      | Solution                                                             |
-|-----------------------------------------------|----------------------------------------------------------------------|
-| Handling inconsistent water data columns       | Normalized & unified across 3 years                                  |
-| Token limits for large PDFs                    | Split and indexed chunks for RAG                                     |
-| Rendering large leaf images inside PDF         | Used scaling + aligned sidebar water table                           |
-| Gemini API errors (GCP metadata limitations)   | Switched to direct API key config for stable execution               |
-
----
-
-## 🚫 Limitations
-
-- Currently only trained on **PlantVillage dataset** — no generalization to unseen diseases
-- Water data is **district-level**, not GPS-specific
-- Gemini RAG can fail in restricted environments (e.g., Kaggle GPU)
-
----
-
-## 🔮 Future Directions
-
-- 🎯 Fine-tune ViT model on **real-world images**
-- 🌍 Integrate **weather + soil** APIs for context-aware prescriptions
-- 📱 Build a **streamlit or Android UI** for farmer-facing front-end
-- 📦 Add export-to-excel and multi-leaf report batch mode
-
----
-
-## 📝 Conclusion
-
-AgroLens is a practical demonstration of how **Generative AI**, **computer vision**, and **domain data** can work together to empower agriculture. It combines disease diagnostics with real environmental analysis and produces human-friendly reports with treatment recommendations — all in one flow.
-
-> “It’s like a doctor, a chemist, and an agronomist inside your camera.”  
-> — A very happy beta user 😄
-
----
-
-## 👨‍🌾 Inspired by:
-- [PlantVillage Dataset](https://www.kaggle.com/datasets/arjuntejaswi/plant-village)
-- [Telangana Groundwater Quality Data](https://www.kaggle.com/datasets/sivapriyagarladinne/telangana-post-monsoon-ground-water-quality-data)
-- Google DeepMind + LangChain AI stack
-```
+Supriya Bidanta, Indiana University Bloomington
